@@ -89,7 +89,9 @@ at the top-level directory.
 static int sDumpLine(FILE *fp)
 {
     register int c;
-    while ((c = fgetc(fp)) != '\n') ;
+    while ((c = fgetc(fp)) != '\n') {
+	if ( c == EOF ) ABORT("Unexpected end of file");
+    }
     return 0;
 }
 

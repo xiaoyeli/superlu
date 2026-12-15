@@ -38,7 +38,7 @@ at the top-level directory.
  *
  * \param[in] mgs Message that is printed to error stream.
  */
-void superlu_abort_and_exit(const char* msg)
+SUPERLU_NORETURN void superlu_abort_and_exit(const char* msg)
 {
     fprintf(stderr, "%s", msg);
     exit (-1);

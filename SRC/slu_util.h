@@ -59,6 +59,23 @@ at the top-level directory.
 #define NO_MARKER     3
 #define NUM_TEMPV(m,w,t,b)  ( SUPERLU_MAX(m, (t + b)*w) )
 
+/* Marks functions that never return to the caller, so that compilers and
+   static analyzers know ABORT ends the program. It goes at the very start
+   of a declaration. */
+#if defined(__cplusplus) && __cplusplus >= 201103L
+#  define SUPERLU_NORETURN [[noreturn]]
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L
+#  define SUPERLU_NORETURN [[noreturn]]
+#elif defined(__GNUC__) || defined(__clang__)
+#  define SUPERLU_NORETURN __attribute__((noreturn))
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+#  define SUPERLU_NORETURN _Noreturn
+#elif defined(_MSC_VER)
+#  define SUPERLU_NORETURN __declspec(noreturn)
+#else
+#  define SUPERLU_NORETURN
+#endif
+
 #ifndef USER_ABORT
 #define USER_ABORT(msg) superlu_abort_and_exit(msg)
 #endif
@@ -379,7 +396,7 @@ extern void    set_default_options(superlu_options_t *options);
 extern void    ilu_set_default_options(superlu_options_t *options);
 extern void    sp_preorder (const superlu_options_t *, SuperMatrix*, int*, int*,
                             SuperMatrix*);
-extern void    superlu_abort_and_exit(const char*);
+SUPERLU_NORETURN extern void superlu_abort_and_exit(const char*);
 extern void    *superlu_malloc (size_t);
 extern int     *int32Malloc (int);
 extern int     *int32Calloc (int);

@@ -241,6 +241,7 @@ static void creadrhs(int m, singlecomplex *b)
 	exit(-1);
     }
     for (i = 0; i < m; ++i)
+      fscanf(fp, "%f%f\n", &b[i].r, &b[i].i);
     fclose(fp);
 }
 

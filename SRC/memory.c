@@ -100,6 +100,20 @@ void superlu_free(void *addr)
 #endif
 
 
+void
+SetIWorkPtrs(int m, int panel_size, int *iworkptr, int **segrep,
+	     int **parent, int **repfnz, int **panel_lsub, int **marker)
+{
+    *segrep = iworkptr;
+    *parent = iworkptr + m;
+    *repfnz = *parent + m;
+    *panel_lsub = *repfnz + panel_size * m;
+    *marker = *panel_lsub + panel_size * m;
+    
+    ifill (*repfnz, m * panel_size, SLU_EMPTY);
+    ifill (*panel_lsub, m * panel_size, SLU_EMPTY);
+}
+
 /*! \brief Set up pointers for integer working arrays.
  */
 void
@@ -107,18 +121,8 @@ SetIWork(int m, int n, int panel_size, int *iworkptr, int **segrep,
 	 int **parent, int_t **xplore, int **repfnz, int **panel_lsub,
 	 int_t **xprune, int **marker)
 {
-    *segrep = iworkptr;
-    *parent = iworkptr + m;
-    //    *xplore = *parent + m;
-    *repfnz = *parent + m;
-    *panel_lsub = *repfnz + panel_size * m;
-    //    *xprune = *panel_lsub + panel_size * m;
-    // *marker = *xprune + n;
-    *marker = *panel_lsub + panel_size * m;
-    
-    ifill (*repfnz, m * panel_size, SLU_EMPTY);
-    ifill (*panel_lsub, m * panel_size, SLU_EMPTY);
-    
+    SetIWorkPtrs(m, panel_size, iworkptr, segrep, parent, repfnz,
+		 panel_lsub, marker);
     *xplore = intMalloc(m); /* can be 64 bit */
     *xprune = intMalloc(n);
 }

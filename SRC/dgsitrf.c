@@ -211,7 +211,7 @@ dgsitrf(superlu_options_t *options, SuperMatrix *A, int relax, int panel_size,
     int       *marker;
     int       *marker_relax;
     double    *dense, *tempv;
-    int       *relax_end, *relax_fsupc;
+    int       *relax_end, *relax_fsupc, *descendants;
     double    *a;
     int_t     *asub;
     int_t     *xa_begin, *xa_end;
@@ -266,44 +266,54 @@ dgsitrf(superlu_options_t *options, SuperMatrix *A, int relax, int panel_size,
     xa_begin = Astore->colbeg;
     xa_end   = Astore->colend;
 
-    /* Allocate storage common to the factor routines */
-    *info = dLUMemInit(fact, work, lwork, m, n, Astore->nnz, panel_size,
-		       gamma, L, U, Glu, &iwork, &dwork);
-    if ( *info ) return;
-
-    xsup    = Glu->xsup;
-    supno   = Glu->supno;
-    xlsub   = Glu->xlsub;
-    xlusup  = Glu->xlusup;
-    xusub   = Glu->xusub;
-
-    int_t *xprune;
-    SetIWork(m, n, panel_size, iwork, &segrep, &parent, &xplore,
-	     &repfnz, &panel_lsub, &xprune, &marker);
-    marker_relax = int32Malloc(m);
-    SUPERLU_FREE(xprune); /* not used in ILU */
-    
-    dSetRWork(m, panel_size, dwork, &dense, &tempv);
-
-    usepr = (fact == SamePattern_SameRowPerm);
-    if ( usepr ) {
-	/* Compute the inverse of perm_r */
-	iperm_r = (int *) int32Malloc(m);
-	for (k = 0; k < m; ++k) iperm_r[perm_r[k]] = k;
-	iperm_r_allocated = 1;
+    if ( lwork == -1 ) {
+        *info = dLUMemInit(fact, work, lwork, m, n, Astore->nnz, panel_size,
+			   gamma, L, U, Glu, &iwork, &dwork);
+	return;
     }
 
-    iperm_c = (int *) int32Malloc(n);
-    for (k = 0; k < n; ++k) iperm_c[perm_c[k]] = k;
-    swap = (int *)intMalloc(n);
-    for (k = 0; k < n; k++) swap[k] = iperm_c[k];
-    iswap = (int *)intMalloc(n);
-    for (k = 0; k < n; k++) iswap[k] = perm_c[k];
+    usepr = (fact == SamePattern_SameRowPerm);
+    if ( usepr ) iperm_r = (int *) SUPERLU_MALLOC(m * sizeof(int));
+    iperm_c = (int *) SUPERLU_MALLOC(n * sizeof(int));
+    swap = (int *) SUPERLU_MALLOC(n * sizeof(int));
+    iswap = (int *) SUPERLU_MALLOC(n * sizeof(int));
     amax = (double *) SUPERLU_MALLOC(panel_size * sizeof(double));
     if (drop_rule & DROP_SECONDARY)
 	dwork2 = (double *) SUPERLU_MALLOC(n * sizeof(double));
     else
 	dwork2 = NULL;
+    relax_end = (int *) SUPERLU_MALLOC(n * sizeof(int));
+    relax_fsupc = (int *) SUPERLU_MALLOC(n * sizeof(int));
+    descendants = (int *) SUPERLU_MALLOC(n * sizeof(int));
+    xplore = (int_t *) SUPERLU_MALLOC(m * sizeof(int_t));
+    marker_relax = (int *) SUPERLU_MALLOC(m * sizeof(int));
+    if ( (usepr && !iperm_r) || !iperm_c || !swap || !iswap || !amax
+	 || ((drop_rule & DROP_SECONDARY) && !dwork2) || !relax_end
+	 || !relax_fsupc || !descendants || !xplore || !marker_relax ) {
+	if ( iperm_r ) SUPERLU_FREE (iperm_r);
+	if ( iperm_c ) SUPERLU_FREE (iperm_c);
+	if ( swap ) SUPERLU_FREE (swap);
+	if ( iswap ) SUPERLU_FREE (iswap);
+	if ( amax ) SUPERLU_FREE (amax);
+	if ( dwork2 ) SUPERLU_FREE (dwork2);
+	if ( relax_end ) SUPERLU_FREE (relax_end);
+	if ( relax_fsupc ) SUPERLU_FREE (relax_fsupc);
+	if ( descendants ) SUPERLU_FREE (descendants);
+	if ( xplore ) SUPERLU_FREE (xplore);
+	if ( marker_relax ) SUPERLU_FREE (marker_relax);
+        *info = dLUMemInit(fact, work, -1, m, n, Astore->nnz, panel_size,
+			   gamma, L, U, Glu, &iwork, &dwork);
+	return;
+    }
+
+    if ( usepr ) {
+	/* Compute the inverse of perm_r */
+	for (k = 0; k < m; ++k) iperm_r[perm_r[k]] = k;
+	iperm_r_allocated = 1;
+    }
+    for (k = 0; k < n; ++k) iperm_c[perm_c[k]] = k;
+    for (k = 0; k < n; k++) swap[k] = iperm_c[k];
+    for (k = 0; k < n; k++) iswap[k] = perm_c[k];
 
     nnzAj = 0;
     nnzLj = 0;
@@ -312,12 +322,38 @@ dgsitrf(superlu_options_t *options, SuperMatrix *A, int relax, int panel_size,
     alpha = pow((double)n, -1.0 / options->ILU_MILU_Dim);
 
     /* Identify relaxed snodes */
-    relax_end = (int *) intMalloc(n);
-    relax_fsupc = (int *) intMalloc(n);
     if ( options->SymmetricMode == YES )
-	ilu_heap_relax_snode(n, etree, relax, marker, relax_end, relax_fsupc);
+	ilu_heap_relax_snode(n, etree, relax, descendants, relax_end, relax_fsupc);
     else
-	ilu_relax_snode(n, etree, relax, marker, relax_end, relax_fsupc);
+	ilu_relax_snode(n, etree, relax, descendants, relax_end, relax_fsupc);
+    SUPERLU_FREE(descendants);
+
+    /* Allocate storage common to the factor routines */
+    *info = dLUMemInit(fact, work, lwork, m, n, Astore->nnz, panel_size,
+		       gamma, L, U, Glu, &iwork, &dwork);
+    if ( *info ) {
+	if ( iperm_r_allocated ) SUPERLU_FREE (iperm_r);
+	SUPERLU_FREE (iperm_c);
+	SUPERLU_FREE (relax_end);
+	SUPERLU_FREE (swap);
+	SUPERLU_FREE (iswap);
+	SUPERLU_FREE (relax_fsupc);
+	SUPERLU_FREE (amax);
+	if ( dwork2 ) SUPERLU_FREE (dwork2);
+	SUPERLU_FREE (xplore);
+	SUPERLU_FREE (marker_relax);
+	return;
+    }
+
+    xsup    = Glu->xsup;
+    supno   = Glu->supno;
+    xlsub   = Glu->xlsub;
+    xlusup  = Glu->xlusup;
+    xusub   = Glu->xusub;
+
+    SetIWorkPtrs(m, panel_size, iwork, &segrep, &parent,
+		 &repfnz, &panel_lsub, &marker);
+    dSetRWork(m, panel_size, dwork, &dense, &tempv);
 
     ifill (perm_r, m, SLU_EMPTY);
     ifill (marker, m * NO_MARKER, SLU_EMPTY);

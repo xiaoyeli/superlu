@@ -393,7 +393,7 @@ sgsitrf(superlu_options_t *options, SuperMatrix *A, int relax, int panel_size,
 	    /* Determine the union of the row structure of the snode */
 	    if ( (*info = ilu_ssnode_dfs(jcol, kcol, asub, xa_begin, xa_end,
 					 marker, Glu)) != 0 )
-		return;
+		goto free_on_error;
 
 	    nextu    = xusub[jcol];
 	    nextlu   = xlusup[jcol];
@@ -403,7 +403,7 @@ sgsitrf(superlu_options_t *options, SuperMatrix *A, int relax, int panel_size,
 	    nzlumax = Glu->nzlumax;
 	    while ( new_next > nzlumax ) {
 		if ((*info = sLUMemXpand(jcol, nextlu, LUSUP, &nzlumax, Glu)))
-		    return;
+		    goto free_on_error;
 	    }
 
 	    for (icol = jcol; icol <= kcol; icol++) {
@@ -478,12 +478,13 @@ sgsitrf(superlu_options_t *options, SuperMatrix *A, int relax, int panel_size,
 		if ((*info = ilu_scolumn_dfs(m, jj, perm_r, &nseg,
 					     &panel_lsub[k], segrep, &repfnz[k],
 					     marker, parent, xplore, Glu)))
-		    return;
+		    goto free_on_error;
 
 		/* Numeric updates */
 		if ((*info = scolumn_bmod(jj, (nseg - nseg1), &dense[k],
 					  tempv, &segrep[nseg1], &repfnz[k],
-					  jcol, Glu, stat)) != 0) return;
+					  jcol, Glu, stat)) != 0)
+		    goto free_on_error;
 
 		/* Make a fill-in position if the column is entirely zero */
 		if (xlsub[jj + 1] == xlsub[jj]) {
@@ -496,7 +497,7 @@ sgsitrf(superlu_options_t *options, SuperMatrix *A, int relax, int panel_size,
 		    nextl = xlsub[jj] + 1;
 		    if (nextl >= nzlmax) {
 			int_t error = sLUMemXpand(jj, nextl, LSUB, &nzlmax, Glu);
-			if (error) { *info = error; return; }
+			if (error) { *info = error; goto free_on_error; }
 			lsub = Glu->lsub;
 		    }
 		    xlsub[jj + 1]++;
@@ -536,7 +537,7 @@ sgsitrf(superlu_options_t *options, SuperMatrix *A, int relax, int panel_size,
 					       milu, amax[jj - jcol] * tol_U,
 					       quota, &drop_sum, &nnzUj, Glu,
 					       swork2)) != 0)
-		    return;
+		    goto free_on_error;
 
 		/* Reset the dropping threshold if required */
 		if (drop_rule & DROP_DYNAMIC) {
@@ -675,5 +676,36 @@ sgsitrf(superlu_options_t *options, SuperMatrix *A, int relax, int panel_size,
     SUPERLU_FREE (relax_fsupc);
     SUPERLU_FREE (amax);
     if ( swork2 ) SUPERLU_FREE (swork2);
+    return;
 
+free_on_error:
+    if ( fact == SamePattern_SameRowPerm ) {
+	((SCformat *)L->Store)->nzval = (float *) Glu->lusup;
+	((SCformat *)L->Store)->rowind = Glu->lsub;
+	((NCformat *)U->Store)->nzval = (float *) Glu->ucol;
+	((NCformat *)U->Store)->rowind = Glu->usub;
+	Glu->nzumax = SUPERLU_MIN(Glu->expanders[UCOL].size,
+				  Glu->expanders[USUB].size);
+    } else if ( Glu->MemModel == SYSTEM ) {
+	SUPERLU_FREE (Glu->lusup);
+	SUPERLU_FREE (Glu->ucol);
+	SUPERLU_FREE (Glu->lsub);
+	SUPERLU_FREE (Glu->usub);
+	SUPERLU_FREE (xsup);
+	SUPERLU_FREE (supno);
+	SUPERLU_FREE (xlsub);
+	SUPERLU_FREE (xlusup);
+	SUPERLU_FREE (xusub);
+    }
+    sLUWorkFree(iwork, swork, Glu);
+    SUPERLU_FREE (xplore);
+    SUPERLU_FREE (marker_relax);
+    if ( iperm_r_allocated ) SUPERLU_FREE (iperm_r);
+    SUPERLU_FREE (iperm_c);
+    SUPERLU_FREE (relax_end);
+    SUPERLU_FREE (swap);
+    SUPERLU_FREE (iswap);
+    SUPERLU_FREE (relax_fsupc);
+    SUPERLU_FREE (amax);
+    if ( swork2 ) SUPERLU_FREE (swork2);
 }

@@ -495,7 +495,7 @@ cgsitrf(superlu_options_t *options, SuperMatrix *A, int relax, int panel_size,
 		    /* Allocate memory */
 		    nextl = xlsub[jj] + 1;
 		    if (nextl >= nzlmax) {
-			int error = cLUMemXpand(jj, nextl, LSUB, &nzlmax, Glu);
+			int_t error = cLUMemXpand(jj, nextl, LSUB, &nzlmax, Glu);
 			if (error) { *info = error; return; }
 			lsub = Glu->lsub;
 		    }

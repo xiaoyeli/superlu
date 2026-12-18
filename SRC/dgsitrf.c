@@ -493,7 +493,7 @@ dgsitrf(superlu_options_t *options, SuperMatrix *A, int relax, int panel_size,
 		    /* Allocate memory */
 		    nextl = xlsub[jj] + 1;
 		    if (nextl >= nzlmax) {
-			int error = dLUMemXpand(jj, nextl, LSUB, &nzlmax, Glu);
+			int_t error = dLUMemXpand(jj, nextl, LSUB, &nzlmax, Glu);
 			if (error) { *info = error; return; }
 			lsub = Glu->lsub;
 		    }

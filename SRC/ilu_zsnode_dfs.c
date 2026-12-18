@@ -38,7 +38,7 @@ at the top-level directory.
  * </pre>
  */
 
-int
+int_t
 ilu_zsnode_dfs(
 	   const int  jcol,	    /* in - start of the supernode */
 	   const int  kcol,	    /* in - end of the supernode */

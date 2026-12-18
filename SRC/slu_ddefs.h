@@ -160,12 +160,12 @@ extern void    dpanel_dfs (const int, const int, const int, SuperMatrix *,
 extern void    dpanel_bmod (const int, const int, const int, const int,
                            double *, double *, int *, int *,
 			   GlobalLU_t *, SuperLUStat_t*);
-extern int     dcolumn_dfs (const int, const int, int *, int *, int *, int *,
+extern int_t   dcolumn_dfs (const int, const int, int *, int *, int *, int *,
 			   int *, int_t *, int *, int *, int_t *, GlobalLU_t *);
-extern int     dcolumn_bmod (const int, const int, double *,
+extern int_t   dcolumn_bmod (const int, const int, double *,
 			   double *, int *, int *, int,
                            GlobalLU_t *, SuperLUStat_t*);
-extern int     dcopy_to_ucol (int, int, int *, int *, int *,
+extern int_t   dcopy_to_ucol (int, int, int *, int *, int *,
                               double *, GlobalLU_t *);         
 extern int     dpivotL (const int, const double, int *, int *, 
                          int *, int *, int *, GlobalLU_t *, SuperLUStat_t*);
@@ -183,14 +183,14 @@ extern void    dgsitrf (superlu_options_t*, SuperMatrix*, int, int, int*,
                         GlobalLU_t *, SuperLUStat_t*, int_t *info);
 extern int     dldperm(int, int, int_t, int_t [], int_t [], double [],
                         int [],	double [], double []);
-extern int     ilu_dsnode_dfs (const int, const int, const int_t *, const int_t *,
+extern int_t   ilu_dsnode_dfs (const int, const int, const int_t *, const int_t *,
 			       const int_t *, int *, GlobalLU_t *);
 extern void    ilu_dpanel_dfs (const int, const int, const int, SuperMatrix *,
 			       int *, int *, double *, double *, int *, int *,
 			       int *, int *, int *, int_t *, GlobalLU_t *);
-extern int     ilu_dcolumn_dfs (const int, const int, int *, int *, int *,
+extern int_t   ilu_dcolumn_dfs (const int, const int, int *, int *, int *,
 				int *, int *, int *, int *, int_t *, GlobalLU_t *);
-extern int     ilu_dcopy_to_ucol (int, int, int *, int *, int *,
+extern int_t   ilu_dcopy_to_ucol (int, int, int *, int *, int *,
                                   double *, int, milu_t, double, int,
                                   double *, int *, GlobalLU_t *, double *);
 extern int     ilu_dpivotL (const int, const double, int *, int *, int, int *,

@@ -160,12 +160,12 @@ extern void    spanel_dfs (const int, const int, const int, SuperMatrix *,
 extern void    spanel_bmod (const int, const int, const int, const int,
                            float *, float *, int *, int *,
 			   GlobalLU_t *, SuperLUStat_t*);
-extern int     scolumn_dfs (const int, const int, int *, int *, int *, int *,
+extern int_t   scolumn_dfs (const int, const int, int *, int *, int *, int *,
 			   int *, int_t *, int *, int *, int_t *, GlobalLU_t *);
-extern int     scolumn_bmod (const int, const int, float *,
+extern int_t   scolumn_bmod (const int, const int, float *,
 			   float *, int *, int *, int,
                            GlobalLU_t *, SuperLUStat_t*);
-extern int     scopy_to_ucol (int, int, int *, int *, int *,
+extern int_t   scopy_to_ucol (int, int, int *, int *, int *,
                               float *, GlobalLU_t *);         
 extern int     spivotL (const int, const double, int *, int *, 
                          int *, int *, int *, GlobalLU_t *, SuperLUStat_t*);
@@ -183,14 +183,14 @@ extern void    sgsitrf (superlu_options_t*, SuperMatrix*, int, int, int*,
                         GlobalLU_t *, SuperLUStat_t*, int_t *info);
 extern int     sldperm(int, int, int_t, int_t [], int_t [], float [],
                         int [],	float [], float []);
-extern int     ilu_ssnode_dfs (const int, const int, const int_t *, const int_t *,
+extern int_t   ilu_ssnode_dfs (const int, const int, const int_t *, const int_t *,
 			       const int_t *, int *, GlobalLU_t *);
 extern void    ilu_spanel_dfs (const int, const int, const int, SuperMatrix *,
 			       int *, int *, float *, float *, int *, int *,
 			       int *, int *, int *, int_t *, GlobalLU_t *);
-extern int     ilu_scolumn_dfs (const int, const int, int *, int *, int *,
+extern int_t   ilu_scolumn_dfs (const int, const int, int *, int *, int *,
 				int *, int *, int *, int *, int_t *, GlobalLU_t *);
-extern int     ilu_scopy_to_ucol (int, int, int *, int *, int *,
+extern int_t   ilu_scopy_to_ucol (int, int, int *, int *, int *,
                                   float *, int, milu_t, double, int,
                                   float *, int *, GlobalLU_t *, float *);
 extern int     ilu_spivotL (const int, const double, int *, int *, int, int *,

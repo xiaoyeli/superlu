@@ -32,7 +32,7 @@ at the top-level directory.
 
 #include "slu_cdefs.h"
 
-int
+int_t
 ccopy_to_ucol(
 	      int        jcol,	  /* in */
 	      int        nseg,	  /* in */

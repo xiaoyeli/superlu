@@ -32,7 +32,7 @@ at the top-level directory.
 
 #include "slu_sdefs.h"
 
-int
+int_t
 scopy_to_ucol(
 	      int        jcol,	  /* in */
 	      int        nseg,	  /* in */

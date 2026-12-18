@@ -335,6 +335,10 @@ int main(int argc, char *argv[])
 			
 		        /* Restore Fact option. */
 			options.Fact = fact;
+
+			/* No L and U to reuse if the factorization
+			   ran out of memory. */
+			if ( info > n ) continue;
 		    } /* if .. first time factor */
 		    
 		    for (itran = 0; itran < NTRAN; ++itran) {
@@ -410,9 +414,11 @@ int main(int argc, char *argv[])
 			}
 			
 			/* sgssvx computes new factors for DOFACT and
-			   SamePattern; free those of the previous call. */
+			   SamePattern; free those of the previous call,
+			   unless it ran out of memory (info > n+1). */
 			if ( itran > 0 && (options.Fact == DOFACT ||
-					   options.Fact == SamePattern) ) {
+					   options.Fact == SamePattern) &&
+			     info <= n + 1 ) {
 			    if ( lwork == 0 ) {
 				Destroy_SuperNode_Matrix(&L);
 				Destroy_CompCol_Matrix(&U);
@@ -482,6 +488,9 @@ int main(int argc, char *argv[])
 			} /* else .. end of testing sgssvx */
 
 		    } /* for itran ... */
+
+		    /* No L and U to free if sgssvx ran out of memory. */
+		    if ( info > n + 1 ) continue;
 
 		    if ( lwork == 0 ) {
 			Destroy_SuperNode_Matrix(&L);

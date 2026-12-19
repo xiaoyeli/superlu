@@ -489,6 +489,15 @@ free_on_error:
 	SUPERLU_FREE (xlsub);
 	SUPERLU_FREE (xlusup);
 	SUPERLU_FREE (xusub);
+	Glu->lusup = NULL;
+	Glu->ucol = NULL;
+	Glu->lsub = NULL;
+	Glu->usub = NULL;
+	Glu->xsup = NULL;
+	Glu->supno = NULL;
+	Glu->xlsub = NULL;
+	Glu->xlusup = NULL;
+	Glu->xusub = NULL;
     }
     cLUWorkFree(iwork, cwork, Glu);
     SUPERLU_FREE (xplore);

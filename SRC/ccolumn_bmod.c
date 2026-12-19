@@ -48,7 +48,7 @@ at the top-level directory.
  *               > 0 - number of bytes allocated when run out of space
  * </pre>
  */
-int
+int_t
 ccolumn_bmod (
 	     const int  jcol,	  /* in */
 	     const int  nseg,	  /* in */

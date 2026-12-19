@@ -161,12 +161,12 @@ extern void    zpanel_dfs (const int, const int, const int, SuperMatrix *,
 extern void    zpanel_bmod (const int, const int, const int, const int,
                            doublecomplex *, doublecomplex *, int *, int *,
 			   GlobalLU_t *, SuperLUStat_t*);
-extern int     zcolumn_dfs (const int, const int, int *, int *, int *, int *,
+extern int_t   zcolumn_dfs (const int, const int, int *, int *, int *, int *,
 			   int *, int_t *, int *, int *, int_t *, GlobalLU_t *);
-extern int     zcolumn_bmod (const int, const int, doublecomplex *,
+extern int_t   zcolumn_bmod (const int, const int, doublecomplex *,
 			   doublecomplex *, int *, int *, int,
                            GlobalLU_t *, SuperLUStat_t*);
-extern int     zcopy_to_ucol (int, int, int *, int *, int *,
+extern int_t   zcopy_to_ucol (int, int, int *, int *, int *,
                               doublecomplex *, GlobalLU_t *);         
 extern int     zpivotL (const int, const double, int *, int *, 
                          int *, int *, int *, GlobalLU_t *, SuperLUStat_t*);
@@ -184,14 +184,14 @@ extern void    zgsitrf (superlu_options_t*, SuperMatrix*, int, int, int*,
                         GlobalLU_t *, SuperLUStat_t*, int_t *info);
 extern int     zldperm(int, int, int_t, int_t [], int_t [], doublecomplex [],
                         int [],	double [], double []);
-extern int     ilu_zsnode_dfs (const int, const int, const int_t *, const int_t *,
+extern int_t   ilu_zsnode_dfs (const int, const int, const int_t *, const int_t *,
 			       const int_t *, int *, GlobalLU_t *);
 extern void    ilu_zpanel_dfs (const int, const int, const int, SuperMatrix *,
 			       int *, int *, doublecomplex *, double *, int *, int *,
 			       int *, int *, int *, int_t *, GlobalLU_t *);
-extern int     ilu_zcolumn_dfs (const int, const int, int *, int *, int *,
+extern int_t   ilu_zcolumn_dfs (const int, const int, int *, int *, int *,
 				int *, int *, int *, int *, int_t *, GlobalLU_t *);
-extern int     ilu_zcopy_to_ucol (int, int, int *, int *, int *,
+extern int_t   ilu_zcopy_to_ucol (int, int, int *, int *, int *,
                                   doublecomplex *, int, milu_t, double, int,
                                   doublecomplex *, int *, GlobalLU_t *, double *);
 extern int     ilu_zpivotL (const int, const double, int *, int *, int, int *,

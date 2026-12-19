@@ -57,7 +57,7 @@ x *   jsuper: jsuper=SLU_EMPTY if column j does not belong to the same
  *   > 0  number of bytes allocated when run out of space.
  * </pre>
  */
-int
+int_t
 ilu_zcolumn_dfs(
 	   const int  m,	 /* in - number of rows in the matrix */
 	   const int  jcol,	 /* in */

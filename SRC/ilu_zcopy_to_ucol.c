@@ -40,7 +40,7 @@ static int _compare_(const void *a, const void *b)
 }
 #endif
 
-int
+int_t
 ilu_zcopy_to_ucol(
 	      int	 jcol,	   /* in */
 	      int	 nseg,	   /* in */

@@ -161,12 +161,12 @@ extern void    cpanel_dfs (const int, const int, const int, SuperMatrix *,
 extern void    cpanel_bmod (const int, const int, const int, const int,
                            singlecomplex *, singlecomplex *, int *, int *,
 			   GlobalLU_t *, SuperLUStat_t*);
-extern int     ccolumn_dfs (const int, const int, int *, int *, int *, int *,
+extern int_t   ccolumn_dfs (const int, const int, int *, int *, int *, int *,
 			   int *, int_t *, int *, int *, int_t *, GlobalLU_t *);
-extern int     ccolumn_bmod (const int, const int, singlecomplex *,
+extern int_t   ccolumn_bmod (const int, const int, singlecomplex *,
 			   singlecomplex *, int *, int *, int,
                            GlobalLU_t *, SuperLUStat_t*);
-extern int     ccopy_to_ucol (int, int, int *, int *, int *,
+extern int_t   ccopy_to_ucol (int, int, int *, int *, int *,
                               singlecomplex *, GlobalLU_t *);         
 extern int     cpivotL (const int, const double, int *, int *, 
                          int *, int *, int *, GlobalLU_t *, SuperLUStat_t*);
@@ -184,14 +184,14 @@ extern void    cgsitrf (superlu_options_t*, SuperMatrix*, int, int, int*,
                         GlobalLU_t *, SuperLUStat_t*, int_t *info);
 extern int     cldperm(int, int, int_t, int_t [], int_t [], singlecomplex [],
                         int [],	float [], float []);
-extern int     ilu_csnode_dfs (const int, const int, const int_t *, const int_t *,
+extern int_t   ilu_csnode_dfs (const int, const int, const int_t *, const int_t *,
 			       const int_t *, int *, GlobalLU_t *);
 extern void    ilu_cpanel_dfs (const int, const int, const int, SuperMatrix *,
 			       int *, int *, singlecomplex *, float *, int *, int *,
 			       int *, int *, int *, int_t *, GlobalLU_t *);
-extern int     ilu_ccolumn_dfs (const int, const int, int *, int *, int *,
+extern int_t   ilu_ccolumn_dfs (const int, const int, int *, int *, int *,
 				int *, int *, int *, int *, int_t *, GlobalLU_t *);
-extern int     ilu_ccopy_to_ucol (int, int, int *, int *, int *,
+extern int_t   ilu_ccopy_to_ucol (int, int, int *, int *, int *,
                                   singlecomplex *, int, milu_t, double, int,
                                   singlecomplex *, int *, GlobalLU_t *, float *);
 extern int     ilu_cpivotL (const int, const double, int *, int *, int, int *,

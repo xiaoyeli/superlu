@@ -309,7 +309,7 @@ dgstrf (superlu_options_t *options, SuperMatrix *A,
 	    /* Determine the union of the row structure of the snode */
 	    if ( (*info = dsnode_dfs(jcol, kcol, asub, xa_begin, xa_end,
 				    xprune, marker, Glu)) != 0 )
-		return;
+		goto free_on_error;
 
             nextu    = xusub[jcol];
 	    nextlu   = xlusup[jcol];
@@ -319,7 +319,7 @@ dgstrf (superlu_options_t *options, SuperMatrix *A,
 	    nzlumax = Glu->nzlumax;
 	    while ( new_next > nzlumax ) {
 		if ( (*info = dLUMemXpand(jcol, nextlu, LUSUP, &nzlumax, Glu)) )
-		    return;
+		    goto free_on_error;
 	    }
     
 	    for (icol = jcol; icol<= kcol; icol++) {
@@ -375,17 +375,19 @@ dgstrf (superlu_options_t *options, SuperMatrix *A,
 
 	    	if ((*info = dcolumn_dfs(m, jj, perm_r, &nseg, &panel_lsub[k],
 					segrep, &repfnz[k], xprune, marker,
-					parent, xplore, Glu)) != 0) return;
+					parent, xplore, Glu)) != 0)
+		    goto free_on_error;
 
 	      	/* Numeric updates */
 	    	if ((*info = dcolumn_bmod(jj, (nseg - nseg1), &dense[k],
 					 tempv, &segrep[nseg1], &repfnz[k],
-					 jcol, Glu, stat)) != 0) return;
+					 jcol, Glu, stat)) != 0)
+		    goto free_on_error;
 		
 	        /* Copy the U-segments to ucol[*] */
 		if ((*info = dcopy_to_ucol(jj, nseg, segrep, &repfnz[k],
 					  perm_r, &dense[k], Glu)) != 0)
-		    return;
+		    goto free_on_error;
 
 	    	if ( (*info = dpivotL(jj, diag_pivot_thresh, &usepr, perm_r,
 				      iperm_r, iperm_c, &pivrow, Glu, stat)) )
@@ -467,5 +469,40 @@ dgstrf (superlu_options_t *options, SuperMatrix *A,
     if ( iperm_r_allocated ) SUPERLU_FREE (iperm_r);
     SUPERLU_FREE (iperm_c);
     SUPERLU_FREE (relax_end);
+    return;
 
+free_on_error:
+    if ( fact == SamePattern_SameRowPerm ) {
+	((SCformat *)L->Store)->nzval = (double *) Glu->lusup;
+	((SCformat *)L->Store)->rowind = Glu->lsub;
+	((NCformat *)U->Store)->nzval = (double *) Glu->ucol;
+	((NCformat *)U->Store)->rowind = Glu->usub;
+	Glu->nzumax = SUPERLU_MIN(Glu->expanders[UCOL].size,
+				  Glu->expanders[USUB].size);
+    } else if ( Glu->MemModel == SYSTEM ) {
+	SUPERLU_FREE (Glu->lusup);
+	SUPERLU_FREE (Glu->ucol);
+	SUPERLU_FREE (Glu->lsub);
+	SUPERLU_FREE (Glu->usub);
+	SUPERLU_FREE (xsup);
+	SUPERLU_FREE (supno);
+	SUPERLU_FREE (xlsub);
+	SUPERLU_FREE (xlusup);
+	SUPERLU_FREE (xusub);
+	Glu->lusup = NULL;
+	Glu->ucol = NULL;
+	Glu->lsub = NULL;
+	Glu->usub = NULL;
+	Glu->xsup = NULL;
+	Glu->supno = NULL;
+	Glu->xlsub = NULL;
+	Glu->xlusup = NULL;
+	Glu->xusub = NULL;
+    }
+    dLUWorkFree(iwork, dwork, Glu);
+    SUPERLU_FREE (xplore);
+    SUPERLU_FREE (xprune);
+    if ( iperm_r_allocated ) SUPERLU_FREE (iperm_r);
+    SUPERLU_FREE (iperm_c);
+    SUPERLU_FREE (relax_end);
 }

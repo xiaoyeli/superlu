@@ -136,6 +136,8 @@ int num_drop_L;
  *	       > A->ncol: number of bytes allocated when memory allocation
  *		  failure occurred, plus A->ncol. If lwork = -1, it is
  *		  the estimated amount of space needed, plus A->ncol.
+ *		  The value is capped at the largest int_t, so it is
+ *		  always > A->ncol; a capped value means at least that.
  *
  * ======================================================================
  *

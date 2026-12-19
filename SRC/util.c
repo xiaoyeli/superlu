@@ -34,6 +34,20 @@ at the top-level directory.
 #include <math.h>
 #include "slu_ddefs.h"
 
+/*! \brief Value that the factorization routines return in info when a
+ * memory allocation fails: bytes + n, saturated at the largest int_t.
+ *
+ * The result is always > n, so a memory failure can never be mistaken
+ * for an illegal argument (info < 0) or a zero pivot (1 <= info <= n).
+ * A saturated value means "at least this many bytes".
+ */
+int_t superlu_mem_info(int64_t bytes, int n)
+{
+    if ( bytes < 1 ) bytes = 1;
+    if ( bytes > (int64_t) SUPERLU_INT_T_MAX - n ) return SUPERLU_INT_T_MAX;
+    return (int_t) (bytes + n);
+}
+
 /*! \brief Print message to error stream and exit program
  *
  * \param[in] mgs Message that is printed to error stream.

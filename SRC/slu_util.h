@@ -22,6 +22,8 @@ at the top-level directory.
 #define SUPERLU_UTIL_H
 
 #include <stdio.h>
+#include <limits.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <inttypes.h>
@@ -57,6 +59,13 @@ at the top-level directory.
 /* No of marker arrays used in the symbolic factorization,
    each of size n */
 #define NO_MARKER     3
+
+/*! \brief Largest value an int_t can hold. */
+#if defined(_LONGINT)
+#define SUPERLU_INT_T_MAX INT64_MAX
+#else
+#define SUPERLU_INT_T_MAX INT_MAX
+#endif
 #define NUM_TEMPV(m,w,t,b)  ( SUPERLU_MAX(m, (t + b)*w) )
 
 /* Marks functions that never return to the caller, so that compilers and
@@ -398,6 +407,7 @@ extern void    sp_preorder (const superlu_options_t *, SuperMatrix*, int*, int*,
                             SuperMatrix*);
 SUPERLU_NORETURN extern void superlu_abort_and_exit(const char*);
 extern void    *superlu_malloc (size_t);
+extern int_t   superlu_mem_info (int64_t, int);
 extern int     *int32Malloc (int);
 extern int     *int32Calloc (int);
 extern int_t   *intMalloc (int_t);

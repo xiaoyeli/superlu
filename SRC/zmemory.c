@@ -24,7 +24,7 @@ at the top-level directory.
 
 /* Internal prototypes */
 void  *zexpand (int_t *, MemType, int_t, int, GlobalLU_t *);
-int   zLUWorkInit (int, int, int, int **, doublecomplex **, GlobalLU_t *);
+int64_t zLUWorkInit (int, int, int, int **, doublecomplex **, GlobalLU_t *);
 void  copy_mem_doublecomplex (int_t, void *, void *);
 void  zStackCompress (GlobalLU_t *);
 void  zSetupSpace (void *, int_t, GlobalLU_t *);
@@ -191,7 +191,8 @@ zLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
 	  int panel_size, double fill_ratio, SuperMatrix *L, SuperMatrix *U,
           GlobalLU_t *Glu, int **iwork, doublecomplex **dwork)
 {
-    int      info, iword, liword, dword;
+    int64_t  info;
+    int      iword, liword, dword;
     SCformat *Lstore;
     NCformat *Ustore;
     int      *xsup, *supno;
@@ -218,9 +219,11 @@ zLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
 	//nzlmax = SUPERLU_MAX(1, fill_ratio/4.) * annz;
 
 	if ( lwork == -1 ) {
-	    return ( 2 * (n+1) * iword + 3 * (n+1) * liword
-		    + TempSpace(m, panel_size)
-		    + (nzlmax+nzumax)*liword + (nzlumax+nzumax)*dword + n );
+	    return superlu_mem_info( 2 * (int64_t) (n+1) * iword
+		    + 3 * (int64_t) (n+1) * liword
+		    + TempSpace((int64_t) m, panel_size)
+		    + ((int64_t) nzlmax+nzumax)*liword
+		    + ((int64_t) nzlumax+nzumax)*dword, n );
         } else {
 	    zSetupSpace(work, lwork, Glu);
 	}
@@ -266,7 +269,7 @@ zLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
 	    nzlmax /= 2;
 	    if ( nzlumax < annz ) {
 		printf("Not enough memory to perform factorization.\n");
-		return (zmemory_usage(nzlmax, nzumax, nzlumax, n) + n);
+		return superlu_mem_info(zmemory_usage(nzlmax, nzumax, nzlumax, n), n);
 	    }
 #if ( PRNTlevel >= 1)
 	    printf("zLUMemInit() reduce size: nzlmax %ld, nzumax %ld\n", 
@@ -293,9 +296,11 @@ zLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
 	nzlumax  = Glu->nzlumax;
 	
 	if ( lwork == -1 ) {
-	    return ( 2 * (n+1) * iword + 3 * (n+1) * liword
-		    + TempSpace(m, panel_size)
-		    + (nzlmax+nzumax)*liword + (nzlumax+nzumax)*dword + n );
+	    return superlu_mem_info( 2 * (int64_t) (n+1) * iword
+		    + 3 * (int64_t) (n+1) * liword
+		    + TempSpace((int64_t) m, panel_size)
+		    + ((int64_t) nzlmax+nzumax)*liword
+		    + ((int64_t) nzlumax+nzumax)*dword, n );
         } else if ( lwork == 0 ) {
 	    Glu->MemModel = SYSTEM;
 	} else {
@@ -329,7 +334,7 @@ zLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
     
     info = zLUWorkInit(m, n, panel_size, iwork, dwork, Glu);
     if ( info )
-	return ( info + zmemory_usage(nzlmax, nzumax, nzlumax, n) + n);
+	return superlu_mem_info(info + zmemory_usage(nzlmax, nzumax, nzlumax, n), n);
     
     ++Glu->num_expansions;
     return 0;
@@ -340,21 +345,28 @@ zLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
  * Returns 0 if success, otherwise
  * returns the number of bytes allocated so far when failure occurred.
  */
-int
+int64_t
 zLUWorkInit(int m, int n, int panel_size, int **iworkptr, 
             doublecomplex **dworkptr, GlobalLU_t *Glu)
 {
-    int    isize, dsize, extra;
+    int64_t isize, dsize;
+    int    extra;
     doublecomplex *old_ptr;
     int    maxsuper = SUPERLU_MAX( sp_ienv(3), sp_ienv(7) ),
            rowblk   = sp_ienv(4);
 
     /* xplore[m] and xprune[n] can be 64-bit; they are allocated separately */
     //isize = ( (2 * panel_size + 3 + NO_MARKER ) * m + n ) * sizeof(int);
-    isize = ( (2 * panel_size + 2 + NO_MARKER ) * m ) * sizeof(int);
-    dsize = (m * panel_size +
+    isize = ( (2 * panel_size + 2 + NO_MARKER ) * (int64_t) m ) * sizeof(int);
+    dsize = ((int64_t) m * panel_size +
 	     NUM_TEMPV(m,panel_size,maxsuper,rowblk)) * sizeof(doublecomplex);
     
+    if ( isize > INT_MAX || dsize > INT_MAX ) {
+	fprintf(stderr, "zLUWorkInit: work arrays exceed INT_MAX bytes\n");
+	*iworkptr = NULL; *dworkptr = NULL;
+	return (isize + dsize + n);
+    }
+
     if ( Glu->MemModel == SYSTEM ) 
 	*iworkptr = (int *) int32Calloc(isize/sizeof(int));
     else
@@ -454,7 +466,7 @@ zLUMemXpand(int jcol,
 	int_t    nzumax  = Glu->nzumax;
 	int_t    nzlumax = Glu->nzlumax;
     	fprintf(stderr, "Can't expand MemType %d: jcol %d\n", mem_type, jcol);
-    	return (zmemory_usage(nzlmax, nzumax, nzlumax, Glu->n) + Glu->n);
+    	return superlu_mem_info(zmemory_usage(nzlmax, nzumax, nzlumax, Glu->n), Glu->n);
     }
 
     switch ( mem_type ) {
@@ -726,7 +738,8 @@ int_t zmemory_usage(const int_t nzlmax, const int_t nzumax,
     liword  = sizeof(int_t);
     dword   = sizeof(doublecomplex);
     
-    return (10 * n * iword +
-	    nzlmax * liword + nzumax * (liword + dword) + nzlumax * dword);
+    int64_t bytes = 10 * (int64_t) n * iword + (int64_t) nzlmax * liword
+                  + (int64_t) nzumax * (liword + dword) + (int64_t) nzlumax * dword;
+    return (int_t) SUPERLU_MIN(bytes, SUPERLU_INT_T_MAX);
 
 }

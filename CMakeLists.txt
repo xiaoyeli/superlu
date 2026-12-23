@@ -228,6 +228,22 @@ endif ()
 # configure_file(${CMAKE_SOURCE_DIR}/make.inc.in ${CMAKE_SOURCE_DIR}/make.inc)
 configure_file(${SuperLU_SOURCE_DIR}/make.inc.in ${SuperLU_SOURCE_DIR}/make.inc)
 
+# Translate the library lists to linker flags for pkg-config
+set(PKGCONFIG_LIBS_PRIVATE "")
+foreach(lib IN LISTS BLAS_LIB METIS_LIB)
+  if (lib MATCHES "([^/]+)\\.framework$")  # macOS, e.g. Accelerate
+    list(APPEND PKGCONFIG_LIBS_PRIVATE "-framework ${CMAKE_MATCH_1}")
+  elseif (lib MATCHES "^-|/")  # linker flag or path
+    list(APPEND PKGCONFIG_LIBS_PRIVATE "${lib}")
+  else()  # plain library name
+    list(APPEND PKGCONFIG_LIBS_PRIVATE "-l${lib}")
+  endif()
+endforeach()
+if (NOT WIN32)
+  list(APPEND PKGCONFIG_LIBS_PRIVATE "-lm")
+endif()
+string(REPLACE ";" " " PKGCONFIG_LIBS_PRIVATE "${PKGCONFIG_LIBS_PRIVATE}")
+
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/superlu.pc.in ${CMAKE_CURRENT_BINARY_DIR}/superlu.pc @ONLY)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/superlu.pc
         DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)

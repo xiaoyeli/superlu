@@ -7,6 +7,6 @@ Description: Direct solution of large, sparse systems of linear equations
 Version: @PROJECT_VERSION@
 URL: https://portal.nersc.gov/project/sparse/superlu/
 
-Libs: -L${libdir} -lsuperlu
+Libs: -L"${libdir}" -lsuperlu
 Libs.private: @PKGCONFIG_LIBS_PRIVATE@
-Cflags: -I${includedir}
+Cflags: -I"${includedir}"

@@ -233,8 +233,10 @@ set(PKGCONFIG_LIBS_PRIVATE "")
 foreach(lib IN LISTS BLAS_LIB METIS_LIB)
   if (lib MATCHES "([^/]+)\\.framework$")  # macOS, e.g. Accelerate
     list(APPEND PKGCONFIG_LIBS_PRIVATE "-framework ${CMAKE_MATCH_1}")
-  elseif (lib MATCHES "^-|/")  # linker flag or path
+  elseif (lib MATCHES "^-")  # linker flag
     list(APPEND PKGCONFIG_LIBS_PRIVATE "${lib}")
+  elseif (lib MATCHES "/")  # path, quoted as it may contain spaces
+    list(APPEND PKGCONFIG_LIBS_PRIVATE "\"${lib}\"")
   else()  # plain library name
     list(APPEND PKGCONFIG_LIBS_PRIVATE "-l${lib}")
   endif()

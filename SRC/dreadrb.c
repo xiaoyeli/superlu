@@ -89,32 +89,52 @@ at the top-level directory.
 static int dDumpLine(FILE *fp)
 {
     register int c;
-    while ((c = fgetc(fp)) != '\n') ;
+    while ((c = fgetc(fp)) != '\n') {
+	if ( c == EOF ) ABORT("Unexpected end of file");
+    }
     return 0;
 }
 
 static int dParseIntFormat(char *buf, int *num, int *size)
 {
-    char *tmp;
-
-    tmp = buf;
-    while (*tmp++ != '(') ;
+    char *tmp = strchr(buf, '(');
+    if ( tmp == NULL )
+        ABORT("Invalid integer format in matrix header: no opening parenthesis found");
+    if ( strchr(tmp, ')') == NULL )
+        ABORT("Invalid integer format in matrix header: no closing parenthesis found");
+    ++tmp;
+    *num = *size = 0;
     sscanf(tmp, "%d", num);
-    while (*tmp != 'I' && *tmp != 'i') ++tmp;
+    while (*tmp != 'I' && *tmp != 'i') {
+        if ( *tmp == '\0' )
+            ABORT("Invalid integer format in matrix header: no I edit descriptor found");
+        ++tmp;
+    }
     ++tmp;
     sscanf(tmp, "%d", size);
+    /* The values are read line by line into a buffer of 100 characters. */
+    if ( *num < 1 )
+        ABORT("Invalid integer format in matrix header: repeat count missing or not positive");
+    if ( *size < 1 )
+        ABORT("Invalid integer format in matrix header: field width missing or not positive");
+    if ( *num > 99 / *size )
+        ABORT("Invalid integer format in matrix header: lines longer than 99 characters");
     return 0;
 }
 
 static int dParseFloatFormat(char *buf, int *num, int *size)
 {
-    char *tmp, *period;
-
-    tmp = buf;
-    while (*tmp++ != '(') ;
+    char *tmp = strchr(buf, '(');
+    if ( tmp == NULL )
+        ABORT("Invalid real format in matrix header: no opening parenthesis found");
+    if ( strchr(tmp, ')') == NULL )
+        ABORT("Invalid real format in matrix header: no closing parenthesis found");
+    ++tmp;
     *num = atoi(tmp); /*sscanf(tmp, "%d", num);*/
     while (*tmp != 'E' && *tmp != 'e' && *tmp != 'D' && *tmp != 'd'
            && *tmp != 'F' && *tmp != 'f') {
+        if ( *tmp == '\0' )
+            ABORT("Invalid real format in matrix header: no E, D or F edit descriptor found");
         /* May find kP before nE/nD/nF, like (1P6F13.6). In this case the
            num picked up refers to P, which should be skipped. */
         if (*tmp=='p' || *tmp=='P') {
@@ -125,10 +145,17 @@ static int dParseFloatFormat(char *buf, int *num, int *size)
         }
     }
     ++tmp;
-    period = tmp;
-    while (*period != '.' && *period != ')') ++period ;
+    char *period = tmp;
+    while (*period != '.' && *period != ')' && *period != '\0') ++period ;
     *period = '\0';
     *size = atoi(tmp); /*sscanf(tmp, "%2d", size);*/
+    /* The values are read line by line into a buffer of 100 characters. */
+    if ( *num < 1 )
+        ABORT("Invalid real format in matrix header: repeat count missing or not positive");
+    if ( *size < 1 )
+        ABORT("Invalid real format in matrix header: field width missing or not positive");
+    if ( *num > 99 / *size )
+        ABORT("Invalid real format in matrix header: lines longer than 99 characters");
 
     return 0;
 }
@@ -325,11 +352,14 @@ dreadrb(int *nrow, int *ncol, int_t *nonz,
     dallocateA(*ncol, *nonz, nzval, rowind, colptr);
 
     /* Line 4: format statement */
-    fscanf(fp, "%16c", buf);
+    if ( fscanf(fp, "%16c", buf) != 1 ) ABORT("Unexpected end of file");
+    buf[16] = 0;
     dParseIntFormat(buf, &colnum, &colsize);
-    fscanf(fp, "%16c", buf);
+    if ( fscanf(fp, "%16c", buf) != 1 ) ABORT("Unexpected end of file");
+    buf[16] = 0;
     dParseIntFormat(buf, &rownum, &rowsize);
-    fscanf(fp, "%20c", buf);
+    if ( fscanf(fp, "%20c", buf) != 1 ) ABORT("Unexpected end of file");
+    buf[20] = 0;
     dParseFloatFormat(buf, &valnum, &valsize);
     dDumpLine(fp);
 

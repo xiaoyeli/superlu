@@ -56,9 +56,13 @@ zreadMM(FILE *fp, int *m, int *n, int_t *nonz,
 
      /* 1/ read header */ 
      cs = fgets(line,512,fp);
+     if ( cs == NULL ) {
+       printf("Invalid header (unexpected end of file)\n");
+       exit(-1);
+     }
      for (p=line; *p!='\0'; *p=tolower(*p),p++);
 
-     if (sscanf(line, "%s %s %s %s %s", banner, mtx, crd, arith, sym) != 5) {
+     if (sscanf(line, "%63s %63s %63s %63s %63s", banner, mtx, crd, arith, sym) != 5) {
        printf("Invalid header (first line does not contain 5 tokens)\n");
        exit(-1);
      }
@@ -101,7 +105,11 @@ zreadMM(FILE *fp, int *m, int *n, int_t *nonz,
      /* 2/ Skip comments */
      while(banner[0]=='%') {
        cs = fgets(line,512,fp);
-       sscanf(line,"%s",banner);
+       if ( cs == NULL ) {
+         printf("Unexpected end of file while skipping comments\n");
+         exit(-1);
+       }
+       sscanf(line,"%63s",banner);
      }
 
      /* 3/ Read n and nnz */

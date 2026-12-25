@@ -28,8 +28,8 @@ int64_t zLUWorkInit (int, int, int, int **, doublecomplex **, GlobalLU_t *);
 void  copy_mem_doublecomplex (int_t, void *, void *);
 void  zStackCompress (GlobalLU_t *);
 void  zSetupSpace (void *, int_t, GlobalLU_t *);
-void  *zuser_malloc (int, int, GlobalLU_t *);
-void  zuser_free (int, int, GlobalLU_t *);
+void  *zuser_malloc (int64_t, int, GlobalLU_t *);
+void  zuser_free (int64_t, int, GlobalLU_t *);
 
 /* External prototypes (in memory.c - prec-independent) */
 extern void    copy_mem_int    (int, void *, void *);
@@ -37,7 +37,7 @@ extern void    user_bcopy      (char *, char *, int);
 
 
 /* Macros to manipulate stack */
-#define StackFull(x)         ( x + Glu->stack.used >= Glu->stack.size )
+#define StackFull(x)         ( (int64_t) (x) + Glu->stack.used >= Glu->stack.size )
 #define NotDoubleAlign(addr) ( (intptr_t)addr & 7 )
 #define DoubleAlign(addr)    ( ((intptr_t)addr + 7) & ~7L )	
 #define TempSpace(m, w)      ( (2*w + 4 + NO_MARKER) * m * sizeof(int) + \
@@ -68,7 +68,7 @@ void zSetupSpace(void *work, int_t lwork, GlobalLU_t *Glu)
 
 
 
-void *zuser_malloc(int bytes, int which_end, GlobalLU_t *Glu)
+void *zuser_malloc(int64_t bytes, int which_end, GlobalLU_t *Glu)
 {
     void *buf;
     
@@ -87,7 +87,7 @@ void *zuser_malloc(int bytes, int which_end, GlobalLU_t *Glu)
 }
 
 
-void zuser_free(int bytes, int which_end, GlobalLU_t *Glu)
+void zuser_free(int64_t bytes, int which_end, GlobalLU_t *Glu)
 {
     if ( which_end == HEAD ) {
 	Glu->stack.top1 -= bytes;
@@ -193,6 +193,7 @@ zLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
 {
     int64_t  info;
     int      iword, liword, dword;
+    int_t    stack_top1 = 0, stack_used = 0;
     SCformat *Lstore;
     NCformat *Ustore;
     int      *xsup, *supno;
@@ -242,11 +243,16 @@ zLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
 	    xlusup = intMalloc(n+1);
 	    xusub  = intMalloc(n+1);
 	} else {
-	    xsup   = (int *)zuser_malloc((n+1) * iword, HEAD, Glu);
-	    supno  = (int *)zuser_malloc((n+1) * iword, HEAD, Glu);
-	    xlsub  = zuser_malloc((n+1) * liword, HEAD, Glu);
-	    xlusup = zuser_malloc((n+1) * liword, HEAD, Glu);
-	    xusub  = zuser_malloc((n+1) * liword, HEAD, Glu);
+	    xsup   = (int *)zuser_malloc((int64_t) (n+1) * iword, HEAD, Glu);
+	    supno  = (int *)zuser_malloc((int64_t) (n+1) * iword, HEAD, Glu);
+	    xlsub  = zuser_malloc((int64_t) (n+1) * liword, HEAD, Glu);
+	    xlusup = zuser_malloc((int64_t) (n+1) * liword, HEAD, Glu);
+	    xusub  = zuser_malloc((int64_t) (n+1) * liword, HEAD, Glu);
+	}
+
+	if ( Glu->MemModel == USER ) {
+	    stack_top1 = Glu->stack.top1;
+	    stack_used = Glu->stack.used;
 	}
 
 	lusup = (doublecomplex *) zexpand( &nzlumax, LUSUP, 0, 0, Glu );
@@ -261,13 +267,13 @@ zLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
 		SUPERLU_FREE(lsub); 
 		SUPERLU_FREE(usub);
 	    } else {
-		zuser_free((nzlumax+nzumax)*dword+(nzlmax+nzumax)*liword,
-                            HEAD, Glu);
+		Glu->stack.top1 = stack_top1;
+		Glu->stack.used = stack_used;
 	    }
 	    nzlumax /= 2;
 	    nzumax /= 2;
 	    nzlmax /= 2;
-	    if ( nzlumax < annz ) {
+	    if ( nzlumax < annz || nzlumax == 0 ) {
 		printf("Not enough memory to perform factorization.\n");
 		return superlu_mem_info(zmemory_usage(nzlmax, nzumax, nzlumax, n), n);
 	    }
@@ -388,8 +394,13 @@ zLUWorkInit(int m, int n, int panel_size, int **iworkptr,
 #if ( DEBUGlevel>=1 )
 	    printf("zLUWorkInit: not aligned, extra %d\n", extra); fflush(stdout);
 #endif	    
-	    Glu->stack.top2 -= extra;
-	    Glu->stack.used += extra;
+	    if ( StackFull(extra) ) {
+		zuser_free(dsize, TAIL, Glu);
+		*dworkptr = NULL;
+	    } else {
+		Glu->stack.top2 -= extra;
+		Glu->stack.used += extra;
+	    }
 	}
     }
     if ( ! *dworkptr ) {
@@ -523,7 +534,8 @@ void
     float    alpha;
     void     *new_mem, *old_mem;
     int_t    new_len, bytes_to_copy;
-    int      tries, lword, extra;
+    int      tries, lword;
+    int64_t  extra;
     ExpHeader *expanders = Glu->expanders; /* Array of 4 types of memory */
 
     alpha = EXPAND;
@@ -565,14 +577,14 @@ void
     
 	if ( Glu->num_expansions == 0 ) { /* First time initialization */
 	
-	    new_mem = zuser_malloc(new_len * lword, HEAD, Glu);
+	    new_mem = zuser_malloc((int64_t) new_len * lword, HEAD, Glu);
 	    if ( NotDoubleAlign(new_mem) &&
 		(type == LUSUP || type == UCOL) ) {
 		old_mem = new_mem;
 		new_mem = (void *)DoubleAlign(new_mem);
 		extra = (char*)new_mem - (char*)old_mem;
 #if ( DEBUGlevel>=1 )
-		printf("expand(): not aligned, extra %d\n", extra);
+		printf("expand(): not aligned, extra %lld\n", (long long) extra);
 #endif		
 		Glu->stack.top1 += extra;
 		Glu->stack.used += extra;
@@ -583,7 +595,7 @@ void
 	} else { /* CASE: num_expansions != 0 */
 	
 	    tries = 0;
-	    extra = (new_len - *prev_len) * lword;
+	    extra = (int64_t) (new_len - *prev_len) * lword;
 	    if ( keep_prev ) {
 		if ( StackFull(extra) ) return (NULL);
 	    } else {
@@ -591,7 +603,7 @@ void
 		    if ( ++tries > 10 ) return (NULL);
 		    alpha = Reduce(alpha);
 		    new_len = alpha * *prev_len;
-		    extra = (new_len - *prev_len) * lword;	    
+		    extra = (int64_t) (new_len - *prev_len) * lword;
 		}
 	    }
 

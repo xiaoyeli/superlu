@@ -220,26 +220,31 @@ sLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
     Glu->n    = n;
     Glu->num_expansions = 0;
 
-    Glu->expanders = (ExpHeader *) SUPERLU_MALLOC( NO_MEMTYPE *
-                                                     sizeof(ExpHeader) );
-    if ( !Glu->expanders ) ABORT("SUPERLU_MALLOC fails for expanders");
-    
     if ( fact != SamePattern_SameRowPerm ) {
 	/* Guess for L\U factors */
 	nzumax = nzlumax = nzlmax = fill_ratio * annz < LU_LEN_MAX ?
 				    (int_t) (fill_ratio * annz) : LU_LEN_MAX;
 	if ( nzlumax < 1 ) nzumax = nzlumax = nzlmax = 1;
 	//nzlmax = SUPERLU_MAX(1, fill_ratio/4.) * annz;
+    } else {
+	nzlmax   = Glu->nzlmax;    /* max from previous factorization */
+	nzumax   = Glu->nzumax;
+	nzlumax  = Glu->nzlumax;
+    }
 
-	if ( lwork == -1 ) {
-	    return superlu_mem_info( 2 * (int64_t) (n+1) * iword
-		    + 3 * (int64_t) (n+1) * liword
-		    + TempSpace((int64_t) m, panel_size)
-		    + ((int64_t) nzlmax+nzumax)*liword
-		    + ((int64_t) nzlumax+nzumax)*dword, n );
-        } else {
-	    sSetupSpace(work, lwork, Glu);
-	}
+    if ( lwork == -1 )
+	return superlu_mem_info( 2 * (int64_t) (n+1) * iword
+		+ 3 * (int64_t) (n+1) * liword
+		+ TempSpace((int64_t) m, panel_size)
+		+ ((int64_t) nzlmax+nzumax)*liword
+		+ ((int64_t) nzlumax+nzumax)*dword, n );
+
+    Glu->expanders = (ExpHeader *) SUPERLU_MALLOC( NO_MEMTYPE *
+                                                     sizeof(ExpHeader) );
+    if ( !Glu->expanders ) ABORT("SUPERLU_MALLOC fails for expanders");
+    
+    if ( fact != SamePattern_SameRowPerm ) {
+	sSetupSpace(work, lwork, Glu);
 	
 #if ( PRNTlevel >= 1 )
 	printf("sLUMemInit() called: fill_ratio %.0f, nzlmax %lld, nzumax %lld\n", 
@@ -309,17 +314,8 @@ sLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
 	xlsub    = Lstore->rowind_colptr;
 	xlusup   = Lstore->nzval_colptr;
 	xusub    = Ustore->colptr;
-	nzlmax   = Glu->nzlmax;    /* max from previous factorization */
-	nzumax   = Glu->nzumax;
-	nzlumax  = Glu->nzlumax;
 	
-	if ( lwork == -1 ) {
-	    return superlu_mem_info( 2 * (int64_t) (n+1) * iword
-		    + 3 * (int64_t) (n+1) * liword
-		    + TempSpace((int64_t) m, panel_size)
-		    + ((int64_t) nzlmax+nzumax)*liword
-		    + ((int64_t) nzlumax+nzumax)*dword, n );
-        } else if ( lwork == 0 ) {
+	if ( lwork == 0 ) {
 	    Glu->MemModel = SYSTEM;
 	} else {
 	    Glu->MemModel = USER;

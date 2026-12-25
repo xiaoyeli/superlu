@@ -212,7 +212,7 @@ zgsitrf(superlu_options_t *options, SuperMatrix *A, int relax, int panel_size,
     int       *marker_relax;
     doublecomplex    *dense, *tempv;
     double *dtempv;
-    int       *relax_end, *relax_fsupc;
+    int       *relax_end, *relax_fsupc, *descendants;
     doublecomplex    *a;
     int_t     *asub;
     int_t     *xa_begin, *xa_end;
@@ -315,10 +315,12 @@ zgsitrf(superlu_options_t *options, SuperMatrix *A, int relax, int panel_size,
     /* Identify relaxed snodes */
     relax_end = (int *) intMalloc(n);
     relax_fsupc = (int *) intMalloc(n);
+    descendants = int32Malloc(n);
     if ( options->SymmetricMode == YES )
-	ilu_heap_relax_snode(n, etree, relax, marker, relax_end, relax_fsupc);
+	ilu_heap_relax_snode(n, etree, relax, descendants, relax_end, relax_fsupc);
     else
-	ilu_relax_snode(n, etree, relax, marker, relax_end, relax_fsupc);
+	ilu_relax_snode(n, etree, relax, descendants, relax_end, relax_fsupc);
+    SUPERLU_FREE(descendants);
 
     ifill (perm_r, m, SLU_EMPTY);
     ifill (marker, m * NO_MARKER, SLU_EMPTY);

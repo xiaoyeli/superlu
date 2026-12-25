@@ -218,7 +218,7 @@ cgstrf (superlu_options_t *options, SuperMatrix *A,
     int_t     *xprune, *xplore;
     int	      *marker;
     singlecomplex    *dense, *tempv;
-    int       *relax_end;
+    int       *relax_end, *descendants;
     singlecomplex    *a;
     int_t     *asub, *xa_begin, *xa_end;
     int_t     *xlsub, *xlusup, *xusub;
@@ -253,10 +253,64 @@ cgstrf (superlu_options_t *options, SuperMatrix *A,
     xa_begin = Astore->colbeg;
     xa_end   = Astore->colend;
 
-    /* Allocate storage common to the factor routines */
+    if ( lwork == -1 ) {
+        *info = cLUMemInit(fact, work, lwork, m, n, Astore->nnz,
+                           panel_size, fill_ratio, L, U, Glu, &iwork, &cwork);
+	return;
+    }
+
+    usepr = (fact == SamePattern_SameRowPerm);
+    /* Request at least one entry: malloc(0) may return NULL. */
+    if ( usepr ) iperm_r = (int *) SUPERLU_MALLOC(SUPERLU_MAX(m, 1) * sizeof(int));
+    iperm_c = (int *) SUPERLU_MALLOC(SUPERLU_MAX(n, 1) * sizeof(int));
+    relax_end = (int *) SUPERLU_MALLOC(SUPERLU_MAX(n, 1) * sizeof(int));
+    descendants = (int *) SUPERLU_MALLOC(SUPERLU_MAX(n, 1) * sizeof(int));
+    xplore = (int_t *) SUPERLU_MALLOC(SUPERLU_MAX(m, 1) * sizeof(int_t));
+    xprune = (int_t *) SUPERLU_MALLOC(SUPERLU_MAX(n, 1) * sizeof(int_t));
+    if ( (usepr && !iperm_r) || !iperm_c || !relax_end || !descendants
+	 || !xplore || !xprune ) {
+	if ( iperm_r ) SUPERLU_FREE (iperm_r);
+	if ( iperm_c ) SUPERLU_FREE (iperm_c);
+	if ( relax_end ) SUPERLU_FREE (relax_end);
+	if ( descendants ) SUPERLU_FREE (descendants);
+	if ( xplore ) SUPERLU_FREE (xplore);
+	if ( xprune ) SUPERLU_FREE (xprune);
+	/* With lwork = -1, cLUMemInit allocates nothing and only computes
+	   info, the estimated space plus n. */
+        *info = cLUMemInit(fact, work, -1, m, n, Astore->nnz,
+                           panel_size, fill_ratio, L, U, Glu, &iwork, &cwork);
+	return;
+    }
+
+    if ( usepr ) {
+	/* Compute the inverse of perm_r */
+	for (k = 0; k < m; ++k) iperm_r[perm_r[k]] = k;
+	iperm_r_allocated = 1;
+    }
+    for (k = 0; k < n; ++k) iperm_c[perm_c[k]] = k;
+
+    /* Identify relaxed snodes */
+    if ( options->SymmetricMode == YES ) {
+        heap_relax_snode(n, etree, relax, descendants, relax_end); 
+    } else {
+        relax_snode(n, etree, relax, descendants, relax_end); 
+    }
+    SUPERLU_FREE(descendants);
+
+    /* Allocate storage common to the factor routines. cLUMemInit must come
+       after the allocations above: it sizes the L\U arrays to the memory
+       that is left. An allocation made after it could fail under a memory
+       limit even though a smaller limit works. */
     *info = cLUMemInit(fact, work, lwork, m, n, Astore->nnz,
                        panel_size, fill_ratio, L, U, Glu, &iwork, &cwork);
-    if ( *info ) return;
+    if ( *info ) {
+	if ( iperm_r_allocated ) SUPERLU_FREE (iperm_r);
+	SUPERLU_FREE (iperm_c);
+	SUPERLU_FREE (relax_end);
+	SUPERLU_FREE (xplore);
+	SUPERLU_FREE (xprune);
+	return;
+    }
     
     xsup    = Glu->xsup;
     supno   = Glu->supno;
@@ -264,27 +318,9 @@ cgstrf (superlu_options_t *options, SuperMatrix *A,
     xlusup  = Glu->xlusup;
     xusub   = Glu->xusub;
     
-    SetIWork(m, n, panel_size, iwork, &segrep, &parent, &xplore,
-	     &repfnz, &panel_lsub, &xprune, &marker);
+    SetIWorkPtrs(m, panel_size, iwork, &segrep, &parent,
+		 &repfnz, &panel_lsub, &marker);
     cSetRWork(m, panel_size, cwork, &dense, &tempv);
-    
-    usepr = (fact == SamePattern_SameRowPerm);
-    if ( usepr ) {
-	/* Compute the inverse of perm_r */
-	iperm_r = (int *) int32Malloc(m);
-	for (k = 0; k < m; ++k) iperm_r[perm_r[k]] = k;
-	iperm_r_allocated = 1;
-    }
-    iperm_c = (int *) int32Malloc(n);
-    for (k = 0; k < n; ++k) iperm_c[perm_c[k]] = k;
-
-    /* Identify relaxed snodes */
-    relax_end = (int *) intMalloc(n);
-    if ( options->SymmetricMode == YES ) {
-        heap_relax_snode(n, etree, relax, marker, relax_end); 
-    } else {
-        relax_snode(n, etree, relax, marker, relax_end); 
-    }
     
     ifill (perm_r, m, SLU_EMPTY);
     ifill (marker, m * NO_MARKER, SLU_EMPTY);

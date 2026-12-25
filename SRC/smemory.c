@@ -28,8 +28,8 @@ int64_t sLUWorkInit (int, int, int, int **, float **, GlobalLU_t *);
 void  copy_mem_float (int_t, void *, void *);
 void  sStackCompress (GlobalLU_t *);
 void  sSetupSpace (void *, int_t, GlobalLU_t *);
-void  *suser_malloc (int, int, GlobalLU_t *);
-void  suser_free (int, int, GlobalLU_t *);
+void  *suser_malloc (int64_t, int, GlobalLU_t *);
+void  suser_free (int64_t, int, GlobalLU_t *);
 
 /* External prototypes (in memory.c - prec-independent) */
 extern void    copy_mem_int    (int, void *, void *);
@@ -37,12 +37,39 @@ extern void    user_bcopy      (char *, char *, int);
 
 
 /* Macros to manipulate stack */
-#define StackFull(x)         ( x + Glu->stack.used >= Glu->stack.size )
+#define StackFull(x)         ( (int64_t) (x) + Glu->stack.used >= Glu->stack.size )
 #define NotDoubleAlign(addr) ( (intptr_t)addr & 7 )
 #define DoubleAlign(addr)    ( ((intptr_t)addr + 7) & ~7L )	
 #define TempSpace(m, w)      ( (2*w + 4 + NO_MARKER) * m * sizeof(int) + \
 			      (w + 1) * m * sizeof(float) )
-#define Reduce(alpha)        ((alpha + 1) / 2)  /* i.e. (alpha-1)/2 + 1 */
+
+#define LU_LEN_MAX ( SUPERLU_INT_T_MAX < INT64_MAX / (4 * (int64_t) (sizeof(int_t) + sizeof(float))) ? \
+		     SUPERLU_INT_T_MAX : INT64_MAX / (4 * (int64_t) (sizeof(int_t) + sizeof(float))) )
+
+static int_t sgrow_len(int_t prev_len, int shift)
+{
+    int_t grow = prev_len >> shift;
+    if ( grow < 1 ) grow = 1;
+    if ( prev_len > LU_LEN_MAX - grow ) return LU_LEN_MAX;
+    return prev_len + grow;
+}
+
+static void sLUMemInitFree(int *xsup, int *supno, int_t *xlsub, int_t *xlusup,
+			   int_t *xusub, int *iwork, float *dwork,
+			   GlobalLU_t *Glu)
+{
+    if ( Glu->MemModel == SYSTEM ) {
+	if ( xsup ) SUPERLU_FREE(xsup);
+	if ( supno ) SUPERLU_FREE(supno);
+	if ( xlsub ) SUPERLU_FREE(xlsub);
+	if ( xlusup ) SUPERLU_FREE(xlusup);
+	if ( xusub ) SUPERLU_FREE(xusub);
+	if ( iwork ) SUPERLU_FREE(iwork);
+	if ( dwork ) SUPERLU_FREE(dwork);
+    }
+    SUPERLU_FREE(Glu->expanders);
+    Glu->expanders = NULL;
+}
 
 
 
@@ -68,7 +95,7 @@ void sSetupSpace(void *work, int_t lwork, GlobalLU_t *Glu)
 
 
 
-void *suser_malloc(int bytes, int which_end, GlobalLU_t *Glu)
+void *suser_malloc(int64_t bytes, int which_end, GlobalLU_t *Glu)
 {
     void *buf;
     
@@ -87,7 +114,7 @@ void *suser_malloc(int bytes, int which_end, GlobalLU_t *Glu)
 }
 
 
-void suser_free(int bytes, int which_end, GlobalLU_t *Glu)
+void suser_free(int64_t bytes, int which_end, GlobalLU_t *Glu)
 {
     if ( which_end == HEAD ) {
 	Glu->stack.top1 -= bytes;
@@ -193,6 +220,7 @@ sLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
 {
     int64_t  info;
     int      iword, liword, dword;
+    int_t    stack_top1 = 0, stack_used = 0;
     SCformat *Lstore;
     NCformat *Ustore;
     int      *xsup, *supno;
@@ -209,24 +237,32 @@ sLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
     Glu->n    = n;
     Glu->num_expansions = 0;
 
-    Glu->expanders = (ExpHeader *) SUPERLU_MALLOC( NO_MEMTYPE *
-                                                     sizeof(ExpHeader) );
-    if ( !Glu->expanders ) ABORT("SUPERLU_MALLOC fails for expanders");
-    
     if ( fact != SamePattern_SameRowPerm ) {
 	/* Guess for L\U factors */
-	nzumax = nzlumax = nzlmax = fill_ratio * annz;
+	nzumax = nzlumax = nzlmax = fill_ratio * annz < LU_LEN_MAX ?
+				    (int_t) (fill_ratio * annz) : LU_LEN_MAX;
+	if ( nzlumax < 1 ) nzumax = nzlumax = nzlmax = 1;
 	//nzlmax = SUPERLU_MAX(1, fill_ratio/4.) * annz;
+    } else {
+	nzlmax   = Glu->nzlmax;    /* max from previous factorization */
+	nzumax   = Glu->nzumax;
+	nzlumax  = Glu->nzlumax;
+    }
 
-	if ( lwork == -1 ) {
-	    return superlu_mem_info( 2 * (int64_t) (n+1) * iword
-		    + 3 * (int64_t) (n+1) * liword
-		    + TempSpace((int64_t) m, panel_size)
-		    + ((int64_t) nzlmax+nzumax)*liword
-		    + ((int64_t) nzlumax+nzumax)*dword, n );
-        } else {
-	    sSetupSpace(work, lwork, Glu);
-	}
+    if ( lwork == -1 )
+	return superlu_mem_info( 2 * (int64_t) (n+1) * iword
+		+ 3 * (int64_t) (n+1) * liword
+		+ TempSpace((int64_t) m, panel_size)
+		+ ((int64_t) nzlmax+nzumax)*liword
+		+ ((int64_t) nzlumax+nzumax)*dword, n );
+
+    Glu->expanders = (ExpHeader *) SUPERLU_MALLOC( NO_MEMTYPE *
+                                                     sizeof(ExpHeader) );
+    if ( !Glu->expanders )
+	return superlu_mem_info(NO_MEMTYPE * (int64_t) sizeof(ExpHeader), n);
+    
+    if ( fact != SamePattern_SameRowPerm ) {
+	sSetupSpace(work, lwork, Glu);
 	
 #if ( PRNTlevel >= 1 )
 	printf("sLUMemInit() called: fill_ratio %.0f, nzlmax %lld, nzumax %lld\n", 
@@ -236,39 +272,58 @@ sLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
 	
 	/* Integer pointers for L\U factors */
 	if ( Glu->MemModel == SYSTEM ) {
-	    xsup   = int32Malloc(n+1);
-	    supno  = int32Malloc(n+1);
-	    xlsub  = intMalloc(n+1);
-	    xlusup = intMalloc(n+1);
-	    xusub  = intMalloc(n+1);
+	    xsup   = (int *) SUPERLU_MALLOC((n+1) * sizeof(int));
+	    supno  = (int *) SUPERLU_MALLOC((n+1) * sizeof(int));
+	    xlsub  = (int_t *) SUPERLU_MALLOC((n+1) * sizeof(int_t));
+	    xlusup = (int_t *) SUPERLU_MALLOC((n+1) * sizeof(int_t));
+	    xusub  = (int_t *) SUPERLU_MALLOC((n+1) * sizeof(int_t));
 	} else {
-	    xsup   = (int *)suser_malloc((n+1) * iword, HEAD, Glu);
-	    supno  = (int *)suser_malloc((n+1) * iword, HEAD, Glu);
-	    xlsub  = suser_malloc((n+1) * liword, HEAD, Glu);
-	    xlusup = suser_malloc((n+1) * liword, HEAD, Glu);
-	    xusub  = suser_malloc((n+1) * liword, HEAD, Glu);
+	    xsup   = (int *)suser_malloc((int64_t) (n+1) * iword, HEAD, Glu);
+	    supno  = (int *)suser_malloc((int64_t) (n+1) * iword, HEAD, Glu);
+	    xlsub  = suser_malloc((int64_t) (n+1) * liword, HEAD, Glu);
+	    xlusup = suser_malloc((int64_t) (n+1) * liword, HEAD, Glu);
+	    xusub  = suser_malloc((int64_t) (n+1) * liword, HEAD, Glu);
+	}
+	if ( !xsup || !supno || !xlsub || !xlusup || !xusub ) {
+	    sLUMemInitFree(xsup, supno, xlsub, xlusup, xusub, NULL, NULL, Glu);
+	    return superlu_mem_info(smemory_usage(0, 0, 0, n), n);
 	}
 
-	lusup = (float *) sexpand( &nzlumax, LUSUP, 0, 0, Glu );
-	ucol  = (float *) sexpand( &nzumax, UCOL, 0, 0, Glu );
-	lsub  = (int_t *) sexpand( &nzlmax, LSUB, 0, 0, Glu );
-	usub  = (int_t *) sexpand( &nzumax, USUB, 0, 1, Glu );
+	info = sLUWorkInit(m, n, panel_size, iwork, dwork, Glu);
+	if ( info ) {
+	    sLUMemInitFree(xsup, supno, xlsub, xlusup, xusub, NULL, NULL, Glu);
+	    return superlu_mem_info(info + smemory_usage(0, 0, 0, n), n);
+	}
 
-	while ( !lusup || !ucol || !lsub || !usub ) {
+	if ( Glu->MemModel == USER ) {
+	    stack_top1 = Glu->stack.top1;
+	    stack_used = Glu->stack.used;
+	}
+
+	for (;;) {
+	    lusup = (float *) sexpand( &nzlumax, LUSUP, 0, 0, Glu );
+	    ucol  = (float *) sexpand( &nzumax, UCOL, 0, 0, Glu );
+	    lsub  = (int_t *) sexpand( &nzlmax, LSUB, 0, 0, Glu );
+	    usub  = (int_t *) sexpand( &nzumax, USUB, 0, 1, Glu );
+
+	    if ( lusup && ucol && lsub && usub ) break;
+
 	    if ( Glu->MemModel == SYSTEM ) {
-		SUPERLU_FREE(lusup); 
-		SUPERLU_FREE(ucol); 
-		SUPERLU_FREE(lsub); 
-		SUPERLU_FREE(usub);
+		if ( lusup ) SUPERLU_FREE(lusup);
+		if ( ucol ) SUPERLU_FREE(ucol);
+		if ( lsub ) SUPERLU_FREE(lsub);
+		if ( usub ) SUPERLU_FREE(usub);
 	    } else {
-		suser_free((nzlumax+nzumax)*dword+(nzlmax+nzumax)*liword,
-                            HEAD, Glu);
+		Glu->stack.top1 = stack_top1;
+		Glu->stack.used = stack_used;
 	    }
 	    nzlumax /= 2;
 	    nzumax /= 2;
 	    nzlmax /= 2;
-	    if ( nzlumax < annz ) {
+	    if ( nzlumax < annz || nzlumax == 0 ) {
 		printf("Not enough memory to perform factorization.\n");
+		sLUMemInitFree(xsup, supno, xlsub, xlusup, xusub,
+			       *iwork, *dwork, Glu);
 		return superlu_mem_info(smemory_usage(nzlmax, nzumax, nzlumax, n), n);
 	    }
 #if ( PRNTlevel >= 1)
@@ -276,10 +331,6 @@ sLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
 		   (long) nzlmax, (long) nzumax);
 	    fflush(stdout);
 #endif
-	    lusup = (float *) sexpand( &nzlumax, LUSUP, 0, 0, Glu );
-	    ucol  = (float *) sexpand( &nzumax, UCOL, 0, 0, Glu );
-	    lsub  = (int_t *) sexpand( &nzlmax, LSUB, 0, 0, Glu );
-	    usub  = (int_t *) sexpand( &nzumax, USUB, 0, 1, Glu );
 	}
 	
     } else {
@@ -291,17 +342,8 @@ sLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
 	xlsub    = Lstore->rowind_colptr;
 	xlusup   = Lstore->nzval_colptr;
 	xusub    = Ustore->colptr;
-	nzlmax   = Glu->nzlmax;    /* max from previous factorization */
-	nzumax   = Glu->nzumax;
-	nzlumax  = Glu->nzlumax;
 	
-	if ( lwork == -1 ) {
-	    return superlu_mem_info( 2 * (int64_t) (n+1) * iword
-		    + 3 * (int64_t) (n+1) * liword
-		    + TempSpace((int64_t) m, panel_size)
-		    + ((int64_t) nzlmax+nzumax)*liword
-		    + ((int64_t) nzlumax+nzumax)*dword, n );
-        } else if ( lwork == 0 ) {
+	if ( lwork == 0 ) {
 	    Glu->MemModel = SYSTEM;
 	} else {
 	    Glu->MemModel = USER;
@@ -317,6 +359,13 @@ sLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
 	Glu->expanders[LUSUP].size        = nzlumax;
 	Glu->expanders[USUB].size         = nzumax;
 	Glu->expanders[UCOL].size         = nzumax;	
+
+	info = sLUWorkInit(m, n, panel_size, iwork, dwork, Glu);
+	if ( info ) {
+	    SUPERLU_FREE(Glu->expanders);
+	    Glu->expanders = NULL;
+	    return superlu_mem_info(info + smemory_usage(nzlmax, nzumax, nzlumax, n), n);
+	}
     }
 
     Glu->xsup    = xsup;
@@ -331,10 +380,6 @@ sLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
     Glu->nzlmax  = nzlmax;
     Glu->nzumax  = nzumax;
     Glu->nzlumax = nzlumax;
-    
-    info = sLUWorkInit(m, n, panel_size, iwork, dwork, Glu);
-    if ( info )
-	return superlu_mem_info(info + smemory_usage(nzlmax, nzumax, nzlumax, n), n);
     
     ++Glu->num_expansions;
     return 0;
@@ -367,13 +412,14 @@ sLUWorkInit(int m, int n, int panel_size, int **iworkptr,
 	return (isize + dsize + n);
     }
 
-    if ( Glu->MemModel == SYSTEM ) 
-	*iworkptr = (int *) int32Calloc(isize/sizeof(int));
-    else
+    if ( Glu->MemModel == SYSTEM ) {
+	*iworkptr = (int *) SUPERLU_MALLOC(SUPERLU_MAX(isize, 1));
+	if ( *iworkptr ) memset(*iworkptr, 0, isize);
+    } else
 	*iworkptr = (int *) suser_malloc(isize, TAIL, Glu);
     if ( ! *iworkptr ) {
 	fprintf(stderr, "sLUWorkInit: malloc fails for local iworkptr[]\n");
-	return (isize + n);
+	return (SUPERLU_MAX(isize, 1) + n); /* not 0 when m = n = 0 */
     }
 
     if ( Glu->MemModel == SYSTEM )
@@ -388,12 +434,22 @@ sLUWorkInit(int m, int n, int panel_size, int **iworkptr,
 #if ( DEBUGlevel>=1 )
 	    printf("sLUWorkInit: not aligned, extra %d\n", extra); fflush(stdout);
 #endif	    
-	    Glu->stack.top2 -= extra;
-	    Glu->stack.used += extra;
+	    if ( StackFull(extra) ) {
+		suser_free(dsize, TAIL, Glu);
+		*dworkptr = NULL;
+	    } else {
+		Glu->stack.top2 -= extra;
+		Glu->stack.used += extra;
+	    }
 	}
     }
     if ( ! *dworkptr ) {
 	fprintf(stderr, "malloc fails for local dworkptr[].");
+	if ( Glu->MemModel == SYSTEM )
+	    SUPERLU_FREE(*iworkptr);
+	else
+	    suser_free(isize, TAIL, Glu);
+	*iworkptr = NULL;
 	return (isize + dsize + n);
     }
 	
@@ -519,20 +575,19 @@ void
 	 GlobalLU_t *Glu  /* modified - global LU data structures */
 	)
 {
-    float    EXPAND = 1.5;
-    float    alpha;
     void     *new_mem, *old_mem;
     int_t    new_len, bytes_to_copy;
-    int      tries, lword, extra;
+    int      tries, lword;
+    int      shift = 1;
+    int64_t  extra, extra_usub = 0;
     ExpHeader *expanders = Glu->expanders; /* Array of 4 types of memory */
-
-    alpha = EXPAND;
 
     if ( Glu->num_expansions == 0 || keep_prev ) {
         /* First time allocate requested */
         new_len = *prev_len;
     } else {
-	new_len = alpha * *prev_len;
+	new_len = sgrow_len(*prev_len, shift);
+	if ( new_len <= *prev_len ) return (NULL);
     }
     
     if ( type == LSUB || type == USUB ) lword = sizeof(int_t);
@@ -547,8 +602,7 @@ void
 	    } else {
 		while ( !new_mem ) {
 		    if ( ++tries > 10 ) return (NULL);
-		    alpha = Reduce(alpha);
-		    new_len = alpha * *prev_len;
+		    new_len = sgrow_len(*prev_len, ++shift);
 		    new_mem = (void *) SUPERLU_MALLOC((size_t)new_len * lword);
 		}
 	    }
@@ -565,14 +619,14 @@ void
     
 	if ( Glu->num_expansions == 0 ) { /* First time initialization */
 	
-	    new_mem = suser_malloc(new_len * lword, HEAD, Glu);
+	    new_mem = suser_malloc((int64_t) new_len * lword, HEAD, Glu);
 	    if ( NotDoubleAlign(new_mem) &&
 		(type == LUSUP || type == UCOL) ) {
 		old_mem = new_mem;
 		new_mem = (void *)DoubleAlign(new_mem);
 		extra = (char*)new_mem - (char*)old_mem;
 #if ( DEBUGlevel>=1 )
-		printf("expand(): not aligned, extra %d\n", extra);
+		printf("expand(): not aligned, extra %lld\n", (long long) extra);
 #endif		
 		Glu->stack.top1 += extra;
 		Glu->stack.used += extra;
@@ -583,15 +637,19 @@ void
 	} else { /* CASE: num_expansions != 0 */
 	
 	    tries = 0;
-	    extra = (new_len - *prev_len) * lword;
+	    extra = (int64_t) (new_len - *prev_len) * lword;
+	    /* UCOL and USUB have the same length: also reserve room for USUB. */
+	    if ( type == UCOL )
+		extra_usub = (int64_t) (new_len - *prev_len) * sizeof(int_t);
 	    if ( keep_prev ) {
-		if ( StackFull(extra) ) return (NULL);
+		if ( StackFull(extra + extra_usub) ) return (NULL);
 	    } else {
-		while ( StackFull(extra) ) {
+		while ( StackFull(extra + extra_usub) ) {
 		    if ( ++tries > 10 ) return (NULL);
-		    alpha = Reduce(alpha);
-		    new_len = alpha * *prev_len;
-		    extra = (new_len - *prev_len) * lword;	    
+		    new_len = sgrow_len(*prev_len, ++shift);
+		    extra = (int64_t) (new_len - *prev_len) * lword;
+		    if ( type == UCOL )
+			extra_usub = (int64_t) (new_len - *prev_len) * sizeof(int_t);
 		}
 	    }
 
@@ -617,12 +675,8 @@ void
 		    Glu->ucol = expanders[UCOL].mem =
 			(void*)((char*)expanders[UCOL].mem + extra);
 		}
-		Glu->stack.top1 += extra;
-		Glu->stack.used += extra;
-		if ( type == UCOL ) {
-		    Glu->stack.top1 += extra;   /* Add same amount for USUB */
-		    Glu->stack.used += extra;
-		}
+		Glu->stack.top1 += extra + extra_usub;
+		Glu->stack.used += extra + extra_usub;
 		
 	    } /* end expansion */
 

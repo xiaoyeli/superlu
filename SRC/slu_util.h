@@ -413,6 +413,8 @@ extern int     *int32Calloc (int);
 extern int_t   *intMalloc (int_t);
 extern int_t   *intCalloc (int_t);
 extern void    superlu_free (void*);
+extern void    SetIWorkPtrs (int, int, int *, int **, int **, int **,
+                             int **, int **);
 extern void    SetIWork (int, int, int, int *, int **, int **, int_t **xplore,
                          int **, int **, int_t **xprune, int **);
 extern int     sp_coletree (const int_t *, const int_t *, const int_t *, int, int, int *);

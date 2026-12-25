@@ -44,6 +44,9 @@ extern void    user_bcopy      (char *, char *, int);
 			      (w + 1) * m * sizeof(doublecomplex) )
 #define Reduce(alpha)        ((alpha + 1) / 2)  /* i.e. (alpha-1)/2 + 1 */
 
+#define LU_LEN_MAX ( SUPERLU_INT_T_MAX < INT64_MAX / (4 * (int64_t) (sizeof(int_t) + sizeof(doublecomplex))) ? \
+		     SUPERLU_INT_T_MAX : INT64_MAX / (4 * (int64_t) (sizeof(int_t) + sizeof(doublecomplex))) )
+
 
 
 
@@ -216,7 +219,8 @@ zLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
     
     if ( fact != SamePattern_SameRowPerm ) {
 	/* Guess for L\U factors */
-	nzumax = nzlumax = nzlmax = fill_ratio * annz;
+	nzumax = nzlumax = nzlmax = fill_ratio * annz < LU_LEN_MAX ?
+				    (int_t) (fill_ratio * annz) : LU_LEN_MAX;
 	//nzlmax = SUPERLU_MAX(1, fill_ratio/4.) * annz;
 
 	if ( lwork == -1 ) {

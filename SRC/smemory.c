@@ -42,10 +42,17 @@ extern void    user_bcopy      (char *, char *, int);
 #define DoubleAlign(addr)    ( ((intptr_t)addr + 7) & ~7L )	
 #define TempSpace(m, w)      ( (2*w + 4 + NO_MARKER) * m * sizeof(int) + \
 			      (w + 1) * m * sizeof(float) )
-#define Reduce(alpha)        ((alpha + 1) / 2)  /* i.e. (alpha-1)/2 + 1 */
 
 #define LU_LEN_MAX ( SUPERLU_INT_T_MAX < INT64_MAX / (4 * (int64_t) (sizeof(int_t) + sizeof(float))) ? \
 		     SUPERLU_INT_T_MAX : INT64_MAX / (4 * (int64_t) (sizeof(int_t) + sizeof(float))) )
+
+static int_t sgrow_len(int_t prev_len, int shift)
+{
+    int_t grow = prev_len >> shift;
+    if ( grow < 1 ) grow = 1;
+    if ( prev_len > LU_LEN_MAX - grow ) return LU_LEN_MAX;
+    return prev_len + grow;
+}
 
 
 
@@ -221,6 +228,7 @@ sLUMemInit(fact_t fact, void *work, int_t lwork, int m, int n, int_t annz,
 	/* Guess for L\U factors */
 	nzumax = nzlumax = nzlmax = fill_ratio * annz < LU_LEN_MAX ?
 				    (int_t) (fill_ratio * annz) : LU_LEN_MAX;
+	if ( nzlumax < 1 ) nzumax = nzlumax = nzlmax = 1;
 	//nzlmax = SUPERLU_MAX(1, fill_ratio/4.) * annz;
 
 	if ( lwork == -1 ) {
@@ -534,21 +542,19 @@ void
 	 GlobalLU_t *Glu  /* modified - global LU data structures */
 	)
 {
-    float    EXPAND = 1.5;
-    float    alpha;
     void     *new_mem, *old_mem;
     int_t    new_len, bytes_to_copy;
     int      tries, lword;
+    int      shift = 1;
     int64_t  extra;
     ExpHeader *expanders = Glu->expanders; /* Array of 4 types of memory */
-
-    alpha = EXPAND;
 
     if ( Glu->num_expansions == 0 || keep_prev ) {
         /* First time allocate requested */
         new_len = *prev_len;
     } else {
-	new_len = alpha * *prev_len;
+	new_len = sgrow_len(*prev_len, shift);
+	if ( new_len <= *prev_len ) return (NULL);
     }
     
     if ( type == LSUB || type == USUB ) lword = sizeof(int_t);
@@ -563,8 +569,7 @@ void
 	    } else {
 		while ( !new_mem ) {
 		    if ( ++tries > 10 ) return (NULL);
-		    alpha = Reduce(alpha);
-		    new_len = alpha * *prev_len;
+		    new_len = sgrow_len(*prev_len, ++shift);
 		    new_mem = (void *) SUPERLU_MALLOC((size_t)new_len * lword);
 		}
 	    }
@@ -605,8 +610,7 @@ void
 	    } else {
 		while ( StackFull(extra) ) {
 		    if ( ++tries > 10 ) return (NULL);
-		    alpha = Reduce(alpha);
-		    new_len = alpha * *prev_len;
+		    new_len = sgrow_len(*prev_len, ++shift);
 		    extra = (int64_t) (new_len - *prev_len) * lword;
 		}
 	    }

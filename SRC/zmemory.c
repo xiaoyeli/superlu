@@ -546,7 +546,7 @@ void
     int_t    new_len, bytes_to_copy;
     int      tries, lword;
     int      shift = 1;
-    int64_t  extra;
+    int64_t  extra, extra_usub = 0;
     ExpHeader *expanders = Glu->expanders; /* Array of 4 types of memory */
 
     if ( Glu->num_expansions == 0 || keep_prev ) {
@@ -605,13 +605,18 @@ void
 	
 	    tries = 0;
 	    extra = (int64_t) (new_len - *prev_len) * lword;
+	    /* UCOL and USUB have the same length: also reserve room for USUB. */
+	    if ( type == UCOL )
+		extra_usub = (int64_t) (new_len - *prev_len) * sizeof(int_t);
 	    if ( keep_prev ) {
-		if ( StackFull(extra) ) return (NULL);
+		if ( StackFull(extra + extra_usub) ) return (NULL);
 	    } else {
-		while ( StackFull(extra) ) {
+		while ( StackFull(extra + extra_usub) ) {
 		    if ( ++tries > 10 ) return (NULL);
 		    new_len = zgrow_len(*prev_len, ++shift);
 		    extra = (int64_t) (new_len - *prev_len) * lword;
+		    if ( type == UCOL )
+			extra_usub = (int64_t) (new_len - *prev_len) * sizeof(int_t);
 		}
 	    }
 
@@ -637,12 +642,8 @@ void
 		    Glu->ucol = expanders[UCOL].mem =
 			(void*)((char*)expanders[UCOL].mem + extra);
 		}
-		Glu->stack.top1 += extra;
-		Glu->stack.used += extra;
-		if ( type == UCOL ) {
-		    Glu->stack.top1 += extra;   /* Add same amount for USUB */
-		    Glu->stack.used += extra;
-		}
+		Glu->stack.top1 += extra + extra_usub;
+		Glu->stack.used += extra + extra_usub;
 		
 	    } /* end expansion */
 
